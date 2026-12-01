@@ -4,7 +4,10 @@ let accessToken=null,config=null,reviewed=null,busy=false;
 const recoveryMode=new URL(location.href).searchParams.get('recovery')==='elevenlabs';
 // v9: founder-only, bounded renewal of the existing TPB proposer for the single Package 2 release request.
 const RENEW={request_key:'north-star-package-2-heartbeat-admin-write-20261124',manifest_sha256:'e23fb9aa60e64eb406fb661d97613e865346a7457650a5997c39a3dff323c032',minutes:60};
-const renewMode=new URL(location.href).searchParams.get('renew')==='north-star-package-2';
+const renewalKey=new URL(location.href).searchParams.get('renew');
+const studioRenewal=renewalKey==='event-studio-pr57';
+const renewMode=studioRenewal||renewalKey==='north-star-package-2';
+const renewalPacket=studioRenewal?Object.freeze({"request_key":"event-studio-pr57-4645703a17d7801d","manifest_sha256":"4645703a17d7801da6292f63a7ffd0b4c15f40bca7fd6f96ca4ae5e4586360ef","minutes":30}):RENEW;
 const show=message=>{$('status').textContent=message;};
 function disable(value){busy=value;for(const el of document.querySelectorAll('button'))el.disabled=value;}
 async function configuration(){
@@ -47,11 +50,11 @@ async function loadRecovery(){
 
 function loadRenewal(){
  reviewed={renew:true};$('load-request').hidden=true;$('decision').hidden=false;$('risk-accepted').checked=false;
- $('outcome').textContent='Renew the existing TPB proposer for one Package 2 release request';
- $('reason').textContent='The same proposer authorization (no new token) may propose and execute only this request key for at most 60 minutes. You still review and approve the request itself separately.';
+ $('outcome').textContent=studioRenewal?'Renew the existing TPB proposer for Event Studio PR #57':'Renew the existing TPB proposer for one Package 2 release request';
+ $('reason').textContent=studioRenewal?'Open a 30-minute window for the eight pinned Collective source requests. Each request still needs its own authenticated founder decision.':'The same proposer authorization (no new token) may propose and execute only this request key for at most 60 minutes. You still review and approve the request itself separately.';
  $('facts').replaceChildren();
- for(const [label,value]of [['Request key',RENEW.request_key],['Release manifest SHA-256',RENEW.manifest_sha256],['Window (minutes)',String(RENEW.minutes)],['Excluded',['Provider credentials','Deployments','Other administrative requests','Work-order changes']]])field(label,value);
- $('exact-packet').textContent=JSON.stringify(RENEW,null,2);$('expiry').textContent='Renewal ends '+RENEW.minutes+' minutes after confirmation.';
+ for(const [label,value]of [['Request key',renewalPacket.request_key],['Release manifest SHA-256',renewalPacket.manifest_sha256],['Window (minutes)',String(renewalPacket.minutes)],['Excluded',['Provider credentials','Deployments','Other administrative requests','Work-order changes']]])field(label,value);
+ $('exact-packet').textContent=JSON.stringify(renewalPacket,null,2);$('expiry').textContent='Renewal ends '+renewalPacket.minutes+' minutes after confirmation.';
  $('approve').textContent='Confirm bounded renewal';$('reject').hidden=true;$('revoke').hidden=true;
  show('Founder identity verified. Review the exact renewal, then confirm once.');
 }
@@ -67,7 +70,7 @@ $('load-request').addEventListener('submit',event=>{event.preventDefault();run(l
 for(const action of ['approve','reject','revoke'])$(action).addEventListener('click',()=>run(async()=>{
  if(!reviewed)throw Error('Review a request first.');
  if(action==='approve'&&!$('risk-accepted').checked)throw Error('Confirm your review and risk acceptance first.');
- if(reviewed.renew){if(action!=='approve')throw Error('Only confirmation is available for this renewal.');const out=await api('renew_proposer',{packet:RENEW,risk_accepted:true});show('Renewal recorded until '+new Date(out.expires_at).toLocaleString()+'. Receipt: '+out.correlation_id+'.');reviewed=null;$('decision').hidden=true;return;}
+ if(reviewed.renew){if(action!=='approve')throw Error('Only confirmation is available for this renewal.');const out=await api('renew_proposer',{packet:renewalPacket,risk_accepted:true});show('Renewal recorded until '+new Date(out.expires_at).toLocaleString()+'. Receipt: '+out.correlation_id+'.');reviewed=null;$('decision').hidden=true;return;}
  const out=await api(recoveryMode&&action==='approve'?'recovery_confirm':action,{request_id:reviewed.id,request_sha256:reviewed.hash,...(action==='approve'?{risk_accepted:true}:{})});
  show(recoveryMode?'Recovery confirmed. Receipt: '+out.receipt.correlation_id+'. Codex will independently verify registration.':'Decision: '+out.state+'. Receipt: '+out.correlation_id+'. TPB must separately verify any execution.');
  reviewed=null;$('decision').hidden=true;
