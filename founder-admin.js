@@ -7,8 +7,9 @@ const RENEW={request_key:'north-star-package-2-heartbeat-admin-write-20261124',m
 const renewalKey=new URL(location.href).searchParams.get('renew');
 const studioRenewal=renewalKey==='event-studio-pr57';
 const builderRenewal=renewalKey==='builder-build-1';
-const renewMode=builderRenewal||studioRenewal||renewalKey==='north-star-package-2';
-const renewalPacket=builderRenewal?Object.freeze({"request_key":"builder-build1-43a52fd49dec518b","manifest_sha256":"43a52fd49dec518b555d17c112ec034961b06a0543442c4b0e89966ac6df6774","minutes":30}):studioRenewal?Object.freeze({"request_key":"event-studio-pr57-4645703a17d7801d","manifest_sha256":"4645703a17d7801da6292f63a7ffd0b4c15f40bca7fd6f96ca4ae5e4586360ef","minutes":30}):RENEW;
+const providerRenewal=renewalKey==='provider-onboarding';
+const renewMode=providerRenewal||builderRenewal||studioRenewal||renewalKey==='north-star-package-2';
+const renewalPacket=providerRenewal?Object.freeze({request_key:'app-factory-provider-onboarding-v1',manifest_sha256:'6a721de1b661b6cd1105a9e95e45fce2f7935db42d0510cc7853ba76a74660a5',minutes:30}):builderRenewal?Object.freeze({"request_key":"builder-build1-43a52fd49dec518b","manifest_sha256":"43a52fd49dec518b555d17c112ec034961b06a0543442c4b0e89966ac6df6774","minutes":30}):studioRenewal?Object.freeze({"request_key":"event-studio-pr57-4645703a17d7801d","manifest_sha256":"4645703a17d7801da6292f63a7ffd0b4c15f40bca7fd6f96ca4ae5e4586360ef","minutes":30}):RENEW;
 const show=message=>{$('status').textContent=message;};
 function disable(value){busy=value;for(const el of document.querySelectorAll('button'))el.disabled=value;}
 async function configuration(){
@@ -44,15 +45,15 @@ async function loadRecovery(){
  $('facts').replaceChildren();
  for(const [label,value]of [['Acting agent',out.details.reference.agent_id],['Target',out.details.reference.target_system],['Operation',out.details.reference.capability_id],['Effects',out.details.effects],['Excluded',out.details.excluded]])field(label,value);
  $('exact-packet').textContent=JSON.stringify({request_sha256:out.request_sha256,details:out.details,before:out.before},null,2);
- $('expiry').textContent='This exact transaction expires '+new Date(out.expires_at).toLocaleString()+'. No credential is displayed or rotated.';
+ $('expiry').textContent='This exact transaction expires '+new Date(out.provider_onboarding_scope?.expires_at??out.expires_at).toLocaleString()+'. No credential is displayed or rotated.';
  $('approve').textContent='Confirm recovery transaction';$('reject').hidden=true;$('revoke').hidden=true;
  show('Founder identity verified. Review the exact transaction, then confirm once.');
 }
 
 function loadRenewal(){
  reviewed={renew:true};$('load-request').hidden=true;$('decision').hidden=false;$('risk-accepted').checked=false;
- $('outcome').textContent=builderRenewal?'Open the private Builder Portal release for review':studioRenewal?'Renew the existing TPB proposer for Event Studio PR #57':'Renew the existing TPB proposer for one Package 2 release request';
- $('reason').textContent=builderRenewal?'Open a 30-minute window for two Builder Portal source proposals. Each edit requires your own authenticated review and decision before it can run.':studioRenewal?'Open a 30-minute window for the eight pinned Collective source requests. Each request still needs its own authenticated founder decision.':'The same proposer authorization (no new token) may propose and execute only this request key for at most 60 minutes. You still review and approve the request itself separately.';
+ $('outcome').textContent=providerRenewal?'Open the provider onboarding review window':builderRenewal?'Open the private Builder Portal release for review':studioRenewal?'Renew the existing TPB proposer for Event Studio PR #57':'Renew the existing TPB proposer for one Package 2 release request';
+ $('reason').textContent=providerRenewal?'Open a 30-minute window for TPB to submit provider onboarding requests. Review and approve each exact request separately before disabled routes may be staged.':builderRenewal?'Open a 30-minute window for two Builder Portal source proposals. Each edit requires your own authenticated review and decision before it can run.':studioRenewal?'Open a 30-minute window for the eight pinned Collective source requests. Each request still needs its own authenticated founder decision.':'The same proposer authorization (no new token) may propose and execute only this request key for at most 60 minutes. You still review and approve the request itself separately.';
  $('facts').replaceChildren();
  for(const [label,value]of [['Request key',renewalPacket.request_key],['Release manifest SHA-256',renewalPacket.manifest_sha256],['Window (minutes)',String(renewalPacket.minutes)],['Excluded',['Provider credentials','Deployments','Other administrative requests','Work-order changes']]])field(label,value);
  $('exact-packet').textContent=JSON.stringify(renewalPacket,null,2);$('expiry').textContent='Renewal ends '+renewalPacket.minutes+' minutes after confirmation.';
