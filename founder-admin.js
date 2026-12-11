@@ -79,8 +79,8 @@ for(const action of ['approve','reject','revoke'])$(action).addEventListener('cl
 }));
 $('sign-out').addEventListener('click',()=>run(async()=>{
  const token=accessToken;accessToken=null;reviewed=null;$('review').hidden=true;$('decision').hidden=true;$('login').hidden=false;
- if(token){const c=await configuration();const r=await fetch(c.supabase_url+'/auth/v1/logout',{method:'POST',headers:{apikey:c.publishable_key,authorization:'Bearer '+token}});if(!r.ok)throw Error('Local access cleared. Server sign-out could not be verified.');}
- show('Signed out. Local session cleared.');
+ if(token){const c=await configuration();const r=await fetch(c.supabase_url+'/auth/v1/logout?scope=local',{method:'POST',headers:{apikey:c.publishable_key,authorization:'Bearer '+token}});if(!r.ok)throw Error('Local access cleared. Server sign-out could not be verified.');}
+ show('Signed out of this Founder Administration session.');
 }));
 window.addEventListener('pagehide',()=>{accessToken=null;reviewed=null;});
 const candidate=new URL(location.href).searchParams.get('request_id');
