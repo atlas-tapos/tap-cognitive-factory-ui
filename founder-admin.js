@@ -5,13 +5,14 @@ const recoveryMode=new URL(location.href).searchParams.get('recovery')==='eleven
 // v9: founder-only, bounded renewal of the existing TPB proposer for the single Package 2 release request.
 const RENEW={request_key:'north-star-package-2-heartbeat-admin-write-20261124',manifest_sha256:'e23fb9aa60e64eb406fb661d97613e865346a7457650a5997c39a3dff323c032',minutes:60};
 const renewalKey=new URL(location.href).searchParams.get('renew');
+const eventStudioRenewal=renewalKey==='event-studio-release';
 const studioRenewal=renewalKey==='event-studio-pr57';
 const builderRenewal=renewalKey==='builder-build-1';
 const providerRenewal=renewalKey==='provider-onboarding';
 const trinityRenewal=renewalKey==='trinity-tpb-draft';
 const jtyRenewal=renewalKey==='jty-north-star-export';
-const renewMode=jtyRenewal||trinityRenewal||providerRenewal||builderRenewal||studioRenewal||renewalKey==='north-star-package-2';
-const renewalPacket=jtyRenewal?Object.freeze({"request_key":"jty-north-star-export-d0df4374f90ee4bf","manifest_sha256":"d0df4374f90ee4bf965e8f1fe759e26095b40c8e6caf817d613be3bd4ac2ea26","minutes":30}):trinityRenewal?Object.freeze({"request_key":"trinity-tpb-draft-76899af81cfef146","manifest_sha256":"76899af81cfef14618da84fe23acb123310053c22e9f9c3374925f4035ba5938","minutes":30}):providerRenewal?Object.freeze({request_key:'app-factory-provider-onboarding-v1',manifest_sha256:'6a721de1b661b6cd1105a9e95e45fce2f7935db42d0510cc7853ba76a74660a5',minutes:30}):builderRenewal?Object.freeze({"request_key":"builder-build1-43a52fd49dec518b","manifest_sha256":"43a52fd49dec518b555d17c112ec034961b06a0543442c4b0e89966ac6df6774","minutes":30}):studioRenewal?Object.freeze({"request_key":"event-studio-pr57-4645703a17d7801d","manifest_sha256":"4645703a17d7801da6292f63a7ffd0b4c15f40bca7fd6f96ca4ae5e4586360ef","minutes":30}):RENEW;
+const renewMode=eventStudioRenewal||jtyRenewal||trinityRenewal||providerRenewal||builderRenewal||studioRenewal||renewalKey==='north-star-package-2';
+let renewalPacket=jtyRenewal?Object.freeze({"request_key":"jty-north-star-export-d0df4374f90ee4bf","manifest_sha256":"d0df4374f90ee4bf965e8f1fe759e26095b40c8e6caf817d613be3bd4ac2ea26","minutes":30}):trinityRenewal?Object.freeze({"request_key":"trinity-tpb-draft-76899af81cfef146","manifest_sha256":"76899af81cfef14618da84fe23acb123310053c22e9f9c3374925f4035ba5938","minutes":30}):providerRenewal?Object.freeze({request_key:'app-factory-provider-onboarding-v1',manifest_sha256:'6a721de1b661b6cd1105a9e95e45fce2f7935db42d0510cc7853ba76a74660a5',minutes:30}):builderRenewal?Object.freeze({"request_key":"builder-build1-43a52fd49dec518b","manifest_sha256":"43a52fd49dec518b555d17c112ec034961b06a0543442c4b0e89966ac6df6774","minutes":30}):studioRenewal?Object.freeze({"request_key":"event-studio-pr57-4645703a17d7801d","manifest_sha256":"4645703a17d7801da6292f63a7ffd0b4c15f40bca7fd6f96ca4ae5e4586360ef","minutes":30}):RENEW;
 const show=message=>{$('status').textContent=message;};
 function disable(value){busy=value;for(const el of document.querySelectorAll('button'))el.disabled=value;}
 async function configuration(){
@@ -53,9 +54,20 @@ async function loadRecovery(){
 }
 
 function loadRenewal(){
+ if(eventStudioRenewal&&!renewalPacket?.scope_type){
+  $('load-request').hidden=true;$('decision').hidden=true;show('Load the exact Event Studio release manifest prepared by TPB. Loading does not approve or publish it.');
+  if(!$('event-studio-manifest')){
+   const label=document.createElement('label');label.textContent='Exact Event Studio release manifest JSON';
+   const input=document.createElement('textarea');input.id='event-studio-manifest';input.rows=12;label.append(input);
+   const button=document.createElement('button');button.type='button';button.textContent='Review release manifest';
+   button.addEventListener('click',()=>run(async()=>{const m=JSON.parse(input.value);const protocol=await import('./release-protocol.mjs');renewalPacket=await protocol.makeRenewal(m,{space_id:'5jwb2in8ew9peems',app_id:'default'});input.value='';label.remove();button.remove();loadRenewal();}));
+   $('review').append(label,button);
+  }return;
+ }
+
  reviewed={renew:true};$('load-request').hidden=true;$('decision').hidden=false;$('risk-accepted').checked=false;
- $('outcome').textContent=jtyRenewal?'Open the JTY North Star export review window':trinityRenewal?'Open the Trinity draft review window':providerRenewal?'Open the provider onboarding review window':builderRenewal?'Open the private Builder Portal release for review':studioRenewal?'Renew the existing TPB proposer for Event Studio PR #57':'Renew the existing TPB proposer for one Package 2 release request';
- $('reason').textContent=jtyRenewal?'Open a 30-minute window for one exact Journey To You archive correction. It still requires your separate authenticated decision. Confirm Manual Publishing before the source save. This window grants no general source-write or publishing permission.':trinityRenewal?'Open a 30-minute window for five exact Trinity draft saves. Each save still requires your own authenticated decision. This window does not publish Trinity.':providerRenewal?'Open a 30-minute window for TPB to submit provider onboarding requests. Review and approve each exact request separately before disabled routes may be staged.':builderRenewal?'Open a 30-minute window for two Builder Portal source proposals. Each edit requires your own authenticated review and decision before it can run.':studioRenewal?'Open a 30-minute window for the eight pinned Collective source requests. Each request still needs its own authenticated founder decision.':'The same proposer authorization (no new token) may propose and execute only this request key for at most 60 minutes. You still review and approve the request itself separately.';
+ $('outcome').textContent=eventStudioRenewal?'Open exact Event Studio release '+renewalPacket.manifest.release_key:jtyRenewal?'Open the JTY North Star export review window':trinityRenewal?'Open the Trinity draft review window':providerRenewal?'Open the provider onboarding review window':builderRenewal?'Open the private Builder Portal release for review':studioRenewal?'Renew the existing TPB proposer for Event Studio PR #57':'Renew the existing TPB proposer for one Package 2 release request';
+ $('reason').textContent=eventStudioRenewal?'Open a 30-minute proposal window for this exact existing-app manifest. Review and approve each request separately; this renewal does not publish, open RSVP or authorize spending.':jtyRenewal?'Open a 30-minute window for one exact Journey To You archive correction. It still requires your separate authenticated decision. Confirm Manual Publishing before the source save. This window grants no general source-write or publishing permission.':trinityRenewal?'Open a 30-minute window for five exact Trinity draft saves. Each save still requires your own authenticated decision. This window does not publish Trinity.':providerRenewal?'Open a 30-minute window for TPB to submit provider onboarding requests. Review and approve each exact request separately before disabled routes may be staged.':builderRenewal?'Open a 30-minute window for two Builder Portal source proposals. Each edit requires your own authenticated review and decision before it can run.':studioRenewal?'Open a 30-minute window for the eight pinned Collective source requests. Each request still needs its own authenticated founder decision.':'The same proposer authorization (no new token) may propose and execute only this request key for at most 60 minutes. You still review and approve the request itself separately.';
  $('facts').replaceChildren();
  for(const [label,value]of [['Request key',renewalPacket.request_key],['Release manifest SHA-256',renewalPacket.manifest_sha256],['Window (minutes)',String(renewalPacket.minutes)],['Excluded',['Provider credentials','Deployments','Other administrative requests','Work-order changes']]])field(label,value);
  $('exact-packet').textContent=JSON.stringify(renewalPacket,null,2);$('expiry').textContent='Renewal ends '+renewalPacket.minutes+' minutes after confirmation.';
@@ -74,7 +86,7 @@ $('load-request').addEventListener('submit',event=>{event.preventDefault();run(l
 for(const action of ['approve','reject','revoke'])$(action).addEventListener('click',()=>run(async()=>{
  if(!reviewed)throw Error('Review a request first.');
  if(action==='approve'&&!$('risk-accepted').checked)throw Error('Confirm your review and risk acceptance first.');
- if(reviewed.renew){if(action!=='approve')throw Error('Only confirmation is available for this renewal.');const out=await api('renew_proposer',{packet:renewalPacket,risk_accepted:true});show('Renewal recorded until '+new Date(out.expires_at).toLocaleString()+'. Receipt: '+out.correlation_id+'.');reviewed=null;$('decision').hidden=true;if(jtyRenewal){$('load-request').hidden=false;$('approve').textContent='Approve this request';$('reject').hidden=false;$('revoke').hidden=false;$('risk-accepted').checked=false;show('Renewal recorded until '+new Date(out.expires_at).toLocaleString()+'. Receipt: '+out.correlation_id+'. Keep this page open. Enter the exact request reference TPB provides to review the correction here.');}return;}
+ if(reviewed.renew){if(action!=='approve')throw Error('Only confirmation is available for this renewal.');const out=await api('renew_proposer',{packet:renewalPacket,risk_accepted:true});show('Renewal recorded until '+new Date(out.expires_at).toLocaleString()+'. Receipt: '+out.correlation_id+'.');reviewed=null;$('decision').hidden=true;if(jtyRenewal||eventStudioRenewal){$('load-request').hidden=false;$('approve').textContent='Approve this request';$('reject').hidden=false;$('revoke').hidden=false;$('risk-accepted').checked=false;show('Renewal recorded until '+new Date(out.expires_at).toLocaleString()+'. Receipt: '+out.correlation_id+'. Keep this page open. Enter the exact request reference TPB provides to review the correction here.');}return;}
  const out=await api(recoveryMode&&action==='approve'?'recovery_confirm':action,{request_id:reviewed.id,request_sha256:reviewed.hash,...(action==='approve'?{risk_accepted:true}:{})});
  show(recoveryMode?'Recovery confirmed. Receipt: '+out.receipt.correlation_id+'. Codex will independently verify registration.':'Decision: '+out.state+'. Receipt: '+out.correlation_id+'. TPB must separately verify any execution.');
  reviewed=null;$('decision').hidden=true;
@@ -110,3 +122,4 @@ $('verify-code').addEventListener('submit',event=>{event.preventDefault();run(as
  if(!r.ok)throw Error('Code sign-in failed. The code may have expired or already been used. Request a fresh code.');
  await acceptSignIn(out);
 });});
+
