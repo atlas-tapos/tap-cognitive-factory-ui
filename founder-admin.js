@@ -31,6 +31,8 @@ function field(label,value){
  dd.textContent=Array.isArray(value)?value.join('\n'):String(value);$('facts').append(dt,dd);
 }
 async function load(){
+ $('approve').textContent='Approve this request';$('reject').hidden=false;$('revoke').hidden=false;
+ if($('risk-summary'))$('risk-summary').textContent='I reviewed the exact change, risks, tradeoffs, rollback, and verification. I accept the stated risk for this request only.';
  reviewed=null;$('decision').hidden=true;$('risk-accepted').checked=false;
  const id=$('request-id').value.trim(),out=await api('review',{request_id:id}),r=out.request,p=r.packet_json.input;
  reviewed={id:r.id,hash:r.request_sha256};
@@ -57,6 +59,7 @@ async function loadRecovery(){
 }
 
 function loadRenewal(){
+ if($('risk-summary'))$('risk-summary').textContent='I reviewed the exact change, risks, tradeoffs, rollback, and verification. I accept the stated risk for this request only.';
  if(eventStudioRenewal&&!renewalPacket?.scope_type){
   $('load-request').hidden=true;$('decision').hidden=true;show('Load the exact Event Studio release manifest prepared by TPB. Loading does not approve or publish it.');
   if(!$('event-studio-manifest')){
