@@ -1,5 +1,8 @@
 const ENDPOINT='https://naffdaxyizjbqcwkawju.supabase.co/functions/v1/tap-reliability/founder-admin';
 const $=id=>document.getElementById(id);
+// UX identity pin, verified against founder_admin_config on 2026-12-18.
+// The server remains authoritative for every review, decision and renewal.
+const FOUNDER_ACCOUNT={id:'bf4781a2-6351-4dee-83db-fcb468f7b7dd',email:'tphelps@taphelps.net'};
 let accessToken=null,config=null,reviewed=null,busy=false,resumeRequestAfterSignIn=false;
 const recoveryMode=new URL(location.href).searchParams.get('recovery')==='elevenlabs';
 // v9: founder-only, bounded renewal of the existing TPB proposer for the single Package 2 release request.
@@ -78,11 +81,42 @@ function loadRenewal(){
 function requestControls(){
  $('load-request').hidden=false;$('decision').hidden=true;
  $('approve').textContent='Approve this request';$('reject').hidden=false;$('revoke').hidden=false;$('risk-accepted').checked=false;
+ if(eventStudioRenewal)batchControls();
+}
+function batchControls(){
+ if($('release-batch-form'))return;
+ const form=document.createElement('form');form.id='release-batch-form';
+ const label=document.createElement('label');label.textContent='Release request references (all edits in one manifest)';
+ const input=document.createElement('textarea');input.id='release-request-ids';input.rows=4;label.append(input);
+ const button=document.createElement('button');button.type='submit';button.textContent='Review all release edits together';
+ form.append(label,button);form.addEventListener('submit',event=>{event.preventDefault();run(loadBatch);});$('review').append(form);
+}
+async function loadBatch(){
+ reviewed=null;$('decision').hidden=true;$('risk-accepted').checked=false;
+ const ids=$('release-request-ids').value.trim().split(/[\s,]+/);
+ if(!ids.length||ids.length>20||ids.some(id=>! /^[a-f0-9-]{36}$/.test(id))||new Set(ids).size!==ids.length)throw Error('Enter the exact unique request references prepared by TPB.');
+ const rows=[];for(const id of ids)rows.push((await api('review',{request_id:id})).request);
+ const module=await import('./founder-release-batch.mjs'),batch=await module.validateReleaseReview(rows);
+ reviewed={batch};$('outcome').textContent='Review '+rows.length+' exact edits: '+batch.manifest.release_key;
+ $('reason').textContent='One confirmation records a separate approval and receipt for each displayed edit. This does not execute edits or publish the app. A failed request stops the sequence; any earlier recorded decisions remain visible in the audit.';
+ $('facts').replaceChildren();
+ field('Release manifest SHA-256',batch.binding.manifest_sha256);field('Target',batch.manifest.target.spaceId+' / '+batch.manifest.target.appId);
+ field('Edits',batch.rows.map(r=>r.packet_json.input.reason));field('Restrictions','Manual Publishing; no RSVP release, booking, send, spending or Taskade AI.');
+ field('Rollback',batch.manifest.publication.baseline_version);field('Verification',batch.manifest.publication.routes);
+ $('exact-packet').textContent=JSON.stringify(batch.rows.map(r=>({request_id:r.id,request_sha256:r.request_sha256,current:r.packet_json.before,proposed:r.packet_json.input})),null,2);
+ $('expiry').textContent='Each decision expires within 15 minutes. Every source write still requires its own verification and one-use execution approval.';
+ if($('risk-summary'))$('risk-summary').textContent='I reviewed every exact edit, risk, tradeoff, rollback and verification shown above. I approve this displayed release set only.';
+ $('approve').textContent='Approve all '+rows.length+' exact edits';$('reject').hidden=true;$('revoke').hidden=true;$('decision').hidden=false;
+ show('All exact release edits reviewed. No decision or provider action has executed.');
 }
 async function run(fn){
  if(busy)return;disable(true);
  try{await fn();}catch(e){
-  if(e.message==='recent_founder_sign_in_required'){
+  if(e.message==='founder_identity_required'){
+   accessToken=null;reviewed=null;$('review').hidden=true;$('decision').hidden=true;$('login').hidden=false;$('risk-accepted').checked=false;
+   $('code-email').value=FOUNDER_ACCOUNT.email;
+   show('This sign-in is not the registered founder account. Sign in as '+FOUNDER_ACCOUNT.email+'. The prepared manifest is retained. No approval or renewal was recorded.');
+  }else if(e.message==='recent_founder_sign_in_required'){
    resumeRequestAfterSignIn=true;accessToken=null;reviewed=null;
    $('review').hidden=true;$('decision').hidden=true;$('login').hidden=false;$('risk-accepted').checked=false;
    show('A fresh founder sign-in is required. Your request reference is preserved; signing in resumes its review. No approval was submitted.');
@@ -102,7 +136,14 @@ $('load-request').addEventListener('submit',event=>{event.preventDefault();run(l
 for(const action of ['approve','reject','revoke'])$(action).addEventListener('click',()=>run(async()=>{
  if(!reviewed)throw Error('Review a request first.');
  if(action==='approve'&&!$('risk-accepted').checked)throw Error('Confirm your review and risk acceptance first.');
- if(reviewed.renew){if(action!=='approve')throw Error('Only confirmation is available for this renewal.');const out=await api('renew_proposer',{packet:renewalPacket,risk_accepted:true});show('Renewal recorded until '+new Date(out.expires_at).toLocaleString()+'. Receipt: '+out.correlation_id+'.');reviewed=null;$('decision').hidden=true;if(jtyRenewal||eventStudioRenewal){$('load-request').hidden=false;$('approve').textContent='Approve this request';$('reject').hidden=false;$('revoke').hidden=false;$('risk-accepted').checked=false;show('Renewal recorded until '+new Date(out.expires_at).toLocaleString()+'. Receipt: '+out.correlation_id+'. Keep this page open. Enter the exact request reference TPB provides to review the correction here.');}return;}
+ if(reviewed.batch){
+  if(action!=='approve')throw Error('Review individual requests to reject or revoke them.');
+  const batch=reviewed.batch;reviewed=null;$('decision').hidden=true;
+  try{const module=await import('./founder-release-batch.mjs'),receipts=await module.approveReleaseReview(batch,api);show('Recorded '+receipts.length+' separate exact approvals. Receipts: '+receipts.map(r=>r.receipt).join(', ')+'. TPB must independently verify and execute each edit.');}
+  catch(e){e.message='Combined approval stopped: '+e.message+'. Some decisions may already be recorded. TPB must reconcile every request before another attempt.';throw e;}
+  return;
+ }
+ if(reviewed.renew){if(action!=='approve')throw Error('Only confirmation is available for this renewal.');const out=await api('renew_proposer',{packet:renewalPacket,risk_accepted:true});show('Renewal recorded until '+new Date(out.expires_at).toLocaleString()+'. Receipt: '+out.correlation_id+'.');reviewed=null;$('decision').hidden=true;if(jtyRenewal||eventStudioRenewal){if(eventStudioRenewal)batchControls();$('load-request').hidden=false;$('approve').textContent='Approve this request';$('reject').hidden=false;$('revoke').hidden=false;$('risk-accepted').checked=false;show('Renewal recorded until '+new Date(out.expires_at).toLocaleString()+'. Receipt: '+out.correlation_id+'. Keep this page open. Enter the exact request reference TPB provides to review the correction here.');}return;}
  const out=await api(recoveryMode&&action==='approve'?'recovery_confirm':action,{request_id:reviewed.id,request_sha256:reviewed.hash,...(action==='approve'?{risk_accepted:true}:{})});
  show(recoveryMode?'Recovery confirmed. Receipt: '+out.receipt.correlation_id+'. Codex will independently verify registration.':'Decision: '+out.state+'. Receipt: '+out.correlation_id+'. TPB must separately verify any execution.');
  reviewed=null;$('decision').hidden=true;
@@ -119,15 +160,19 @@ if(candidate&&/^[0-9a-f-]{36}$/i.test(candidate))$('request-id').value=candidate
 
 async function acceptSignIn(out){
  if(!out.access_token)throw Error('Sign-in did not succeed. Request a fresh email code or verify your password.');
+ if(out.user?.id!==FOUNDER_ACCOUNT.id||!out.user?.email_confirmed_at)throw Error('founder_identity_required');
  accessToken=out.access_token;/* Keep access in memory only; discard refresh token. */
  $('login').hidden=true;$('review').hidden=false;
  show('Signed in. Load the specific TPB request.');
- if(resumeRequestAfterSignIn||/^[0-9a-f-]{36}$/i.test($('request-id').value.trim())){
+ if(eventStudioRenewal&&$('release-request-ids')?.value?.trim()){
+  resumeRequestAfterSignIn=false;requestControls();await loadBatch();
+ }else if((resumeRequestAfterSignIn&&/^[0-9a-f-]{36}$/i.test($('request-id').value.trim()))||/^[0-9a-f-]{36}$/i.test($('request-id').value.trim())){
   resumeRequestAfterSignIn=false;requestControls();await load();
  }else if(renewMode)loadRenewal();else if(recoveryMode)await loadRecovery();
 }
 $('send-code').addEventListener('submit',event=>{event.preventDefault();run(async()=>{
  const email=$('code-email').value.trim();
+ if(email.toLowerCase()!==FOUNDER_ACCOUNT.email)throw Error('founder_identity_required');
  if(!email)throw Error('Enter your existing founder account email.');
  const c=await configuration(),r=await fetch(c.supabase_url+'/auth/v1/otp',{method:'POST',headers:{apikey:c.publishable_key,'content-type':'application/json'},body:JSON.stringify({email,create_user:false})});
  if(!r.ok)throw Error('Email sign-in request failed. Wait before requesting another code.');
@@ -141,3 +186,8 @@ $('verify-code').addEventListener('submit',event=>{event.preventDefault();run(as
  await acceptSignIn(out);
 });});
 
+
+
+// Correct account is visible before an email or password is submitted.
+$('code-email').value=FOUNDER_ACCOUNT.email;
+$('sign-in').elements.email.value=FOUNDER_ACCOUNT.email;
