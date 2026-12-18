@@ -1,6 +1,6 @@
 const ENDPOINT='https://naffdaxyizjbqcwkawju.supabase.co/functions/v1/tap-reliability/founder-admin';
 const $=id=>document.getElementById(id);
-let accessToken=null,config=null,reviewed=null,busy=false;
+let accessToken=null,config=null,reviewed=null,busy=false,resumeRequestAfterSignIn=false;
 const recoveryMode=new URL(location.href).searchParams.get('recovery')==='elevenlabs';
 // v9: founder-only, bounded renewal of the existing TPB proposer for the single Package 2 release request.
 const RENEW={request_key:'north-star-package-2-heartbeat-admin-write-20261124',manifest_sha256:'e23fb9aa60e64eb406fb661d97613e865346a7457650a5997c39a3dff323c032',minutes:60};
@@ -75,7 +75,23 @@ function loadRenewal(){
  show('Founder identity verified. Review the exact renewal, then confirm once.');
 }
 
-async function run(fn){if(busy)return;disable(true);try{await fn();}catch(e){show(e.message);}finally{disable(false);}}
+function requestControls(){
+ $('load-request').hidden=false;$('decision').hidden=true;
+ $('approve').textContent='Approve this request';$('reject').hidden=false;$('revoke').hidden=false;$('risk-accepted').checked=false;
+}
+async function run(fn){
+ if(busy)return;disable(true);
+ try{await fn();}catch(e){
+  if(e.message==='recent_founder_sign_in_required'){
+   resumeRequestAfterSignIn=true;accessToken=null;reviewed=null;
+   $('review').hidden=true;$('decision').hidden=true;$('login').hidden=false;$('risk-accepted').checked=false;
+   show('A fresh founder sign-in is required. Your request reference is preserved; signing in resumes its review. No approval was submitted.');
+  }else if(e.message==='proposer_not_expired_no_renewal'){
+   reviewed=null;requestControls();
+   show('The existing proposer window is still active. No renewal is needed. Load the exact request reference to continue.');
+  }else show(e.message);
+ }finally{disable(false);}
+}
 $('sign-in').addEventListener('submit',event=>{event.preventDefault();run(async()=>{
  const form=event.currentTarget,email=form.elements.email.value,password=form.elements.password.value;form.elements.password.value='';
  const c=await configuration(),r=await fetch(c.supabase_url+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:c.publishable_key,'content-type':'application/json'},body:JSON.stringify({email,password})}),out=await r.json();
@@ -106,7 +122,9 @@ async function acceptSignIn(out){
  accessToken=out.access_token;/* Keep access in memory only; discard refresh token. */
  $('login').hidden=true;$('review').hidden=false;
  show('Signed in. Load the specific TPB request.');
- if(renewMode)loadRenewal();else if(recoveryMode)await loadRecovery();else if($('request-id').value)await load();
+ if(resumeRequestAfterSignIn||/^[0-9a-f-]{36}$/i.test($('request-id').value.trim())){
+  resumeRequestAfterSignIn=false;requestControls();await load();
+ }else if(renewMode)loadRenewal();else if(recoveryMode)await loadRecovery();
 }
 $('send-code').addEventListener('submit',event=>{event.preventDefault();run(async()=>{
  const email=$('code-email').value.trim();
